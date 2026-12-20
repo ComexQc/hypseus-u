@@ -43,7 +43,7 @@ void wiiu_perf_report_if_due(void)
     char line[400];
     snprintf(line, sizeof(line),
              "PERF %.1fs | decoded %.1f fps, shown %.1f fps | core2: mpeg2 %.0f%% "
-             "io %.0f%% convert %.0f%% (%.1f ms) | core1: blit %.0f%% (%.1f ms, "
+             "io %.0f%% | core0: convert %.0f%% (%.1f ms) | core1: blit %.0f%% (%.1f ms, "
              "%.1f fps) loop %.1f fps",
              sec, fps(PERF_DRAW_FRAME), fps(PERF_PREPARED), pct(PERF_MPEG2_PARSE),
              pct(PERF_IO_READ), pct(PERF_CONVERT), avg(PERF_CONVERT),

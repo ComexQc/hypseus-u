@@ -21,6 +21,11 @@
  */
 
 #include "config.h"
+#ifdef WIIU
+#include "../wiiu/wiiu_yuv.h"
+#include "../wiiu/wiiu_perf.h"
+#include "../wiiu/wiiu_video.h"
+#endif
 
 // video.cpp
 // Part of the HYPSEUS emulator
@@ -78,10 +83,9 @@ SDL_Texture *g_overlay_texture      = NULL;
 SDL_Texture *g_yuv_texture          = NULL;
 #ifdef WIIU
 // Wii U: no YUV textures, frames are converted to RGBA in the VLDP thread
-#include "../wiiu/wiiu_yuv.h"
-#include "../wiiu/wiiu_perf.h"
-static uint32_t *g_rgb_frame = NULL;
-static int g_rgb_w = 0, g_rgb_h = 0;
+// two RGBA textures used in turn, so uploading a frame never has to wait for
+// the GPU to finish drawing the previous one
+static SDL_Texture *g_yuv_texture_alt = NULL;
 #endif
 SDL_Surface *g_overlay_surface      = NULL;
 SDL_Surface *g_scoreboard_surface   = NULL;
@@ -785,9 +789,9 @@ void vid_free_yuv_overlay()
         SDL_DestroyTexture(g_yuv_texture);
 
 #ifdef WIIU
-    free(g_rgb_frame);
-    g_rgb_frame = NULL;
-    g_rgb_w = g_rgb_h = 0;
+    if (g_yuv_texture_alt)
+        SDL_DestroyTexture(g_yuv_texture_alt);
+    g_yuv_texture_alt = NULL;
 #endif
 
     g_yuv_surface = NULL;
@@ -1986,6 +1990,8 @@ static void vid_blank_yuv_texture()
         wiiu_yuv420_to_rgba(y_plane, u_plane, v_plane, w, w / 2, w / 2,
                             rgb, w, w, h);
         SDL_UpdateTexture(g_yuv_texture, NULL, rgb, w * 4);
+        if (g_yuv_texture_alt)
+            SDL_UpdateTexture(g_yuv_texture_alt, NULL, rgb, w * 4);
         free(rgb);
     }
 #else
@@ -2036,6 +2042,11 @@ static SDL_Texture *vid_create_yuv_texture(int width, int height)
 #ifdef WIIU
     g_yuv_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_RGBA8888,
         SDL_TEXTUREACCESS_STREAMING, width, height);
+    if (g_yuv_texture_alt) SDL_DestroyTexture(g_yuv_texture_alt);
+    g_yuv_texture_alt = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_RGBA8888,
+        SDL_TEXTUREACCESS_STREAMING, width, height);
+    if (g_yuv_texture_alt && (g_yuv_flags & YUV_FLAG_BLEND))
+        SDL_SetTextureScaleMode(g_yuv_texture_alt, SDL_ScaleModeLinear);
 #else
     g_yuv_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_YV12,
         g_texture_access, width, height);
@@ -2117,20 +2128,9 @@ int vid_update_yuv_overlay(uint8_t *Yplane, uint8_t *Uplane, uint8_t *Vplane,
     g_yuv_surface->Vpitch = Vpitch;
 
 #ifdef WIIU
-    if (!g_rgb_frame || g_rgb_w != g_yuv_surface->width ||
-        g_rgb_h != g_yuv_surface->height) {
-        free(g_rgb_frame);
-        g_rgb_w = g_yuv_surface->width;
-        g_rgb_h = g_yuv_surface->height;
-        g_rgb_frame = (uint32_t *)malloc(g_rgb_w * g_rgb_h * 4);
-    }
-    if (g_rgb_frame) {
-        uint64_t t0 = wiiu_perf_now_us();
-        wiiu_yuv420_to_rgba(g_yuv_surface->Yplane, g_yuv_surface->Uplane,
-            g_yuv_surface->Vplane, g_yuv_surface->Ypitch, g_yuv_surface->Upitch,
-            g_yuv_surface->Vpitch, g_rgb_frame, g_rgb_w, g_rgb_w, g_rgb_h);
-        wiiu_perf_add(PERF_CONVERT, wiiu_perf_now_us() - t0);
-    }
+    wiiu_video_submit(g_yuv_surface->Yplane, g_yuv_surface->Uplane,
+        g_yuv_surface->Vplane, g_yuv_surface->Ypitch, g_yuv_surface->Upitch,
+        g_yuv_surface->Vpitch, g_yuv_surface->width, g_yuv_surface->height);
 #endif
 
     g_yuv_video_needs_update = true;
@@ -2438,8 +2438,7 @@ void vid_blit()
 		vid_blank_yuv_texture();
 	    }
 #ifdef WIIU
-	    else if (g_rgb_frame) SDL_UpdateTexture(g_yuv_texture, NULL,
-		g_rgb_frame, g_rgb_w * 4);
+	    // the RGBA frame is uploaded below, once the worker has converted it
 #else
 	    else SDL_UpdateYUVTexture(g_yuv_texture, NULL,
 		g_yuv_surface->Yplane, g_yuv_surface->Ypitch,
@@ -2448,6 +2447,22 @@ void vid_blit()
 #endif
 	}
 	SDL_UnlockMutex(g_yuv_surface->mutex);
+
+#ifdef WIIU
+	if (g_yuv_texture && !g_yuv_skip) {
+	    const uint32_t *px; int w, h, pitch;
+	    if (wiiu_video_take(&px, &w, &h, &pitch)) {
+		// upload into the texture that is not on screen, then swap
+		SDL_Texture *t = g_yuv_texture_alt ? g_yuv_texture_alt : g_yuv_texture;
+		SDL_UpdateTexture(t, NULL, px, pitch);
+		wiiu_video_release();
+		if (g_yuv_texture_alt) {
+		    g_yuv_texture_alt = g_yuv_texture;
+		    g_yuv_texture = t;
+		}
+	    }
+	}
+#endif
     }
 
     // Does OVERLAY texture need update from the local surfaces
