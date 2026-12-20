@@ -79,6 +79,7 @@ SDL_Texture *g_yuv_texture          = NULL;
 #ifdef WIIU
 // Wii U: no YUV textures, frames are converted to RGBA in the VLDP thread
 #include "../wiiu/wiiu_yuv.h"
+#include "../wiiu/wiiu_perf.h"
 static uint32_t *g_rgb_frame = NULL;
 static int g_rgb_w = 0, g_rgb_h = 0;
 #endif
@@ -2123,10 +2124,13 @@ int vid_update_yuv_overlay(uint8_t *Yplane, uint8_t *Uplane, uint8_t *Vplane,
         g_rgb_h = g_yuv_surface->height;
         g_rgb_frame = (uint32_t *)malloc(g_rgb_w * g_rgb_h * 4);
     }
-    if (g_rgb_frame)
+    if (g_rgb_frame) {
+        uint64_t t0 = wiiu_perf_now_us();
         wiiu_yuv420_to_rgba(g_yuv_surface->Yplane, g_yuv_surface->Uplane,
             g_yuv_surface->Vplane, g_yuv_surface->Ypitch, g_yuv_surface->Upitch,
             g_yuv_surface->Vpitch, g_rgb_frame, g_rgb_w, g_rgb_w, g_rgb_h);
+        wiiu_perf_add(PERF_CONVERT, wiiu_perf_now_us() - t0);
+    }
 #endif
 
     g_yuv_video_needs_update = true;
@@ -2375,6 +2379,9 @@ static void vid_render_rotate()
 
 void vid_blit()
 {
+#ifdef WIIU
+    uint64_t perf_t0 = wiiu_perf_now_us();
+#endif
     // *IF* we get to SDL_VIDEO_BLIT from game::blit(), then the access to the
     // overlay and scoreboard textures is done from the "hypseus" thread, that blocks
     // until all blitting operations are completed and only then loops again, so NO
@@ -2490,6 +2497,11 @@ void vid_blit()
         queue_take_screenshot = false;
         take_screenshot();
     }
+
+#ifdef WIIU
+    wiiu_perf_add(PERF_BLIT, wiiu_perf_now_us() - perf_t0);
+    wiiu_perf_report_if_due();
+#endif
 
     g_rescale = 0;
 }

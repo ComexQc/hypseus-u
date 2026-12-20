@@ -46,6 +46,7 @@ if( CMAKE_SYSTEM_NAME STREQUAL "CafeOS" )
     # Wii U homebrew build (devkitPro + wut)
     set( HYPSEUS_WIIU ON )
     set( CMAKE_TARGET_ARCHITECTURES "ppc" )
+    add_compile_options( -O3 )
     include_directories(
         ${DEVKITPRO}/portlibs/wiiu/include
         ${DEVKITPRO}/portlibs/ppc/include
@@ -149,7 +150,7 @@ if( HYPSEUS_WIIU )
     # Static SDL2 ports need their full dependency chain (freetype, harfbuzz,
     # mpg123, webp...), which only pkg-config --static knows about.
     pkg_check_modules( WIIU_SDL REQUIRED sdl2 SDL2_ttf SDL2_mixer SDL2_image )
-    target_sources( hypseus PRIVATE wiiu/wiiu_compat.c wiiu/wiiu_launcher.cpp wiiu/wiiu_yuv.c )
+    target_sources( hypseus PRIVATE wiiu/wiiu_compat.c wiiu/wiiu_launcher.cpp wiiu/wiiu_yuv.c wiiu/wiiu_perf.cpp )
     add_custom_command(
         OUTPUT ${PROJECT_BINARY_DIR}/wiiu_font.h
         COMMAND ${CMAKE_COMMAND} -DINPUT=${PROJECT_SOURCE_DIR}/../fonts/default.ttf

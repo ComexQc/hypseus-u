@@ -32,6 +32,12 @@
 #include <SDL.h>
 #ifdef __WIIU__
 #include "../wiiu/wiiu_yuv.h"
+#include "../wiiu/wiiu_perf.h"
+#define PERF_BEGIN uint64_t _perf_t0 = wiiu_perf_now_us()
+#define PERF_END(id) wiiu_perf_add(id, wiiu_perf_now_us() - _perf_t0)
+#else
+#define PERF_BEGIN
+#define PERF_END(id)
 #endif
 
 #include "vldp_internal.h"
@@ -430,7 +436,11 @@ static void decode_mpeg2(uint8_t *current, uint8_t *end)
 
     // loop until we return (state is -1)
     while (1) {
-        state = mpeg2_parse(g_mpeg_data);
+        {
+            PERF_BEGIN;
+            state = mpeg2_parse(g_mpeg_data);
+            PERF_END(PERF_MPEG2_PARSE);
+        }
         switch (state) {
         case STATE_BUFFER:
             return;
@@ -442,6 +452,9 @@ static void decode_mpeg2(uint8_t *current, uint8_t *end)
             /* draw current picture */
             /* might free frame buffer */
             if (info->display_fbuf) {
+#ifdef __WIIU__
+                wiiu_perf_add(PERF_DRAW_FRAME, 0);
+#endif
                 draw_frame(info);
             }
             break;
@@ -812,7 +825,11 @@ void ivldp_render()
     // while we're not finished playing and pausing
     while (!render_finished) {
         // end = g_buffer + fread (g_buffer, 1, BUFFER_SIZE, g_mpeg_handle);
-        end = g_buffer + io_read(g_buffer, BUFFER_SIZE);
+        {
+            PERF_BEGIN;
+            end = g_buffer + io_read(g_buffer, BUFFER_SIZE);
+            PERF_END(PERF_IO_READ);
+        }
 
         // safety check, they could be equal if we were already at EOF before we
         // tried this
@@ -1411,6 +1428,9 @@ void draw_frame(const mpeg2_info_t *info)
                         info->sequence->chroma_width
                     );
                 if (bPrepared) {
+#ifdef __WIIU__
+                    wiiu_perf_add(PERF_PREPARED, 0);
+#endif
 #ifndef VLDP_BENCHMARK
                     while (((Sint32)(g_in_info->uMsTimer - s_timer) < correct_elapsed_ms) &&
                            (!bFrameNotShownDueToCmd)) {
