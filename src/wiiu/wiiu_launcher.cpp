@@ -8,7 +8,7 @@
  * install, copied to the SD card:
  *
  *   SD:/hypseus/            <- Hypseus folder (singe/, fonts/, batch/ ...)
- *   SD:/hypseus/batch/*.bat <- one file per game, e.g.
+ *   SD:/hypseus/batch/ (.bat files) <- one file per game, e.g.
  *       ..\hypseus.exe singe vldp -framefile singe\maddog\maddog.txt ...
  *
  * Everything after "hypseus.exe" is used as the arguments, with '\' turned
@@ -28,6 +28,7 @@
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
+#include <sys/stat.h>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -115,8 +116,50 @@ bool parse_bat(const std::string &path, Game &game)
     return false;
 }
 
-std::vector<Game> scan_games()
+bool file_exists(const std::string &path)
 {
+    struct stat st;
+    return stat(path.c_str(), &st) == 0;
+}
+
+// A game is installed when the files its .bat points at are on the SD card:
+// the framefile and the Singe script (or zipped script), and at least one
+// video next to the framefile.
+bool game_installed(const Game &g)
+{
+    std::string framefile;
+    for (size_t i = 0; i + 1 < g.args.size(); i++) {
+        std::string a = lower(g.args[i]);
+        const std::string &v = g.args[i + 1];
+        if (a == "-framefile") framefile = v;
+        if ((a == "-framefile" || a == "-script" || a == "-zlua") && !file_exists(v))
+            return false;
+    }
+    if (framefile.empty()) return true; // not a VLDP game, trust it
+
+    // framefile: first line = video folder (relative to the framefile),
+    // then "<frame> <file.m2v>" lines; check the first video is there
+    std::ifstream in(framefile);
+    std::string dir, line;
+    if (!std::getline(in, dir)) return false;
+    while (!dir.empty() && (dir.back() == '\r' || dir.back() == ' ')) dir.pop_back();
+    std::replace(dir.begin(), dir.end(), '\\', '/');
+    while (std::getline(in, line)) {
+        std::istringstream ls(line);
+        std::string frame, video;
+        if (!(ls >> frame >> video)) continue;
+        std::string base = framefile.substr(0, framefile.find_last_of('/') + 1);
+        std::string path = base + dir;
+        if (!path.empty() && path.back() != '/') path += '/';
+        std::replace(video.begin(), video.end(), '\\', '/');
+        return file_exists(path + video);
+    }
+    return false;
+}
+
+std::vector<Game> scan_games(int &hidden)
+{
+    hidden = 0;
     std::vector<Game> games;
     DIR *dir = opendir("batch");
     if (!dir) return games;
@@ -129,8 +172,10 @@ std::vector<Game> scan_games()
             continue;
         Game g;
         g.title = name.substr(0, name.size() - 4);
-        if (parse_bat(std::string("batch/") + name, g))
-            games.push_back(g);
+        if (parse_bat(std::string("batch/") + name, g)) {
+            if (game_installed(g)) games.push_back(g);
+            else hidden++;
+        }
     }
     closedir(dir);
 
@@ -163,7 +208,8 @@ bool wiiu_launcher(std::vector<std::string> &args)
 
     bool have_root = (chdir(HYPSEUS_ROOT) == 0);
     std::vector<Game> games;
-    if (have_root) games = scan_games();
+    int hidden = 0;
+    if (have_root) games = scan_games(hidden);
 
     SDL_Window *win = SDL_CreateWindow("Hypseus U", SDL_WINDOWPOS_UNDEFINED,
                                        SDL_WINDOWPOS_UNDEFINED, SCREEN_W,
@@ -183,6 +229,17 @@ bool wiiu_launcher(std::vector<std::string> &args)
     }
 
     int sel = 0, top = 0;
+
+    // start on the game played last time
+    {
+        std::ifstream last("lastgame.txt");
+        std::string title;
+        if (last && std::getline(last, title)) {
+            for (size_t i = 0; i < games.size(); i++)
+                if (games[i].title == title) { sel = (int)i; break; }
+            if (sel >= VISIBLE_LINES) top = sel - VISIBLE_LINES / 2;
+        }
+    }
     bool done = false, launch = false;
     Uint32 last_axis_move = 0;
 
@@ -256,10 +313,15 @@ bool wiiu_launcher(std::vector<std::string> &args)
                 draw_text(ren, font, "Copie ton dossier Hypseus Singe dans /hypseus sur la carte SD.",
                           40, LIST_TOP + LINE_H, grey);
             } else if (games.empty()) {
-                draw_text(ren, font, "Aucun jeu trouve dans SD:/hypseus/batch/*.bat", 40, LIST_TOP, white);
+                draw_text(ren, font, "Aucun jeu installe dans SD:/hypseus", 40, LIST_TOP, white);
+                if (hidden > 0) {
+                    char msg[128];
+                    snprintf(msg, sizeof(msg), "%d fichiers .bat sans leur jeu dans SD:/hypseus/singe", hidden);
+                    draw_text(ren, font, msg, 40, LIST_TOP + LINE_H, grey);
+                }
             } else {
                 char count[64];
-                snprintf(count, sizeof(count), "%d jeux", (int)games.size());
+                snprintf(count, sizeof(count), "%d / %d", sel + 1, (int)games.size());
                 draw_text(ren, font, count, SCREEN_W - 200, 40, grey);
                 for (int i = 0; i < VISIBLE_LINES && top + i < (int)games.size(); i++) {
                     int y = LIST_TOP + i * LINE_H;
@@ -280,6 +342,8 @@ bool wiiu_launcher(std::vector<std::string> &args)
 
     if (launch) {
         args = games[sel].args;
+        FILE *lf = fopen("lastgame.txt", "wb");
+        if (lf) { fputs(games[sel].title.c_str(), lf); fputc('\n', lf); fclose(lf); }
         // Hypseus writes logs, ram and config next to the data on the SD card
         args.push_back("-homedir");
         args.push_back(".");
