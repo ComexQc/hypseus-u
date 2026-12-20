@@ -149,7 +149,16 @@ if( HYPSEUS_WIIU )
     # Static SDL2 ports need their full dependency chain (freetype, harfbuzz,
     # mpg123, webp...), which only pkg-config --static knows about.
     pkg_check_modules( WIIU_SDL REQUIRED sdl2 SDL2_ttf SDL2_mixer SDL2_image )
-    target_sources( hypseus PRIVATE wiiu/wiiu_compat.c )
+    target_sources( hypseus PRIVATE wiiu/wiiu_compat.c wiiu/wiiu_launcher.cpp )
+    add_custom_command(
+        OUTPUT ${PROJECT_BINARY_DIR}/wiiu_font.h
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${PROJECT_SOURCE_DIR}/../fonts/default.ttf
+                -DOUTPUT=${PROJECT_BINARY_DIR}/wiiu_font.h
+                -P ${PROJECT_SOURCE_DIR}/wiiu/embed_font.cmake
+        DEPENDS ${PROJECT_SOURCE_DIR}/../fonts/default.ttf ${PROJECT_SOURCE_DIR}/wiiu/embed_font.cmake
+    )
+    set_source_files_properties( wiiu/wiiu_launcher.cpp PROPERTIES
+        OBJECT_DEPENDS ${PROJECT_BINARY_DIR}/wiiu_font.h )
     target_link_libraries( hypseus ${WIIU_SDL_STATIC_LDFLAGS} )
     wut_create_rpx( hypseus )
     wut_create_wuhb( hypseus

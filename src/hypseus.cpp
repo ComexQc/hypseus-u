@@ -59,6 +59,11 @@ using namespace std;
 #include <direct.h>
 #endif
 
+#ifdef WIIU
+#include "wiiu/wiiu_launcher.h"
+#include <vector>
+#endif
+
 #ifdef UNIX
 #include <unistd.h> // for chdir
 #endif
@@ -158,7 +163,23 @@ int main(int argc, char **argv)
     int result_code = 1; // assume an error unless we find otherwise
     int imgflags = IMG_INIT_PNG | IMG_INIT_JPG;
 
+#ifdef WIIU
+    // No command line on the Wii U: pick a game, which also moves us to
+    // SD:/hypseus, then rebuild argc/argv from the game's .bat file.
+    static std::vector<std::string> wiiu_args;
+    static std::vector<char *> wiiu_argv;
+    if (!wiiu_launcher(wiiu_args)) {
+        SDL_Quit();
+        return 0;
+    }
+    wiiu_argv.push_back(const_cast<char *>("hypseus"));
+    for (auto &a : wiiu_args) wiiu_argv.push_back(&a[0]);
+    wiiu_argv.push_back(NULL);
+    argc = (int)wiiu_argv.size() - 1;
+    argv = wiiu_argv.data();
+#else
     set_cur_dir(argv[0]); // set active directory
+#endif
 
     // initialize SDL with audio and video subsystems
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
