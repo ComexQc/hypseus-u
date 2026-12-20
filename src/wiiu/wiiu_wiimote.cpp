@@ -39,9 +39,20 @@ void push_button(SDL_Window *win, Uint8 button, bool down)
     SDL_PushEvent(&e);
 }
 
+void push_key(SDL_Window *win, SDL_Keycode key, bool down)
+{
+    SDL_Event e = {};
+    e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+    e.key.windowID = SDL_GetWindowID(win);
+    e.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+    e.key.keysym.sym = key;
+    e.key.keysym.scancode = SDL_GetScancodeFromKey(key);
+    SDL_PushEvent(&e);
+}
+
 } // namespace
 
-void wiiu_wiimote_poll(SDL_Window *window)
+void wiiu_wiimote_poll(SDL_Window *window, bool mouse)
 {
     if (!window) return;
     int w = 0, h = 0;
@@ -61,7 +72,7 @@ void wiiu_wiimote_poll(SDL_Window *window)
         }
 
         // aim: first remote pointing at the screen drives the cursor
-        if (!moved && st.posValid > 0) {
+        if (mouse && !moved && st.posValid > 0) {
             float fx = (st.pos.x + 1.0f) * 0.5f, fy = (st.pos.y + 1.0f) * 0.5f;
             if (fx < 0) fx = 0; else if (fx > 1) fx = 1;
             if (fy < 0) fy = 0; else if (fy > 1) fy = 1;
@@ -72,10 +83,15 @@ void wiiu_wiimote_poll(SDL_Window *window)
 
         // buttons, from the held state so samples SDL reads first are not lost
         uint32_t hold = st.hold, prev = s_hold[chan];
-        if ((hold ^ prev) & WPAD_BUTTON_B)
+        if (mouse && ((hold ^ prev) & WPAD_BUTTON_B))
             push_button(window, SDL_BUTTON_LEFT, hold & WPAD_BUTTON_B);
-        if ((hold ^ prev) & WPAD_BUTTON_A)
+        if (mouse && ((hold ^ prev) & WPAD_BUTTON_A))
             push_button(window, SDL_BUTTON_RIGHT, hold & WPAD_BUTTON_A);
+        // + = Start, - = Coin (the keys of KEY_START1 / KEY_COIN1)
+        if ((hold ^ prev) & WPAD_BUTTON_PLUS)
+            push_key(window, SDLK_1, hold & WPAD_BUTTON_PLUS);
+        if ((hold ^ prev) & WPAD_BUTTON_MINUS)
+            push_key(window, SDLK_5, hold & WPAD_BUTTON_MINUS);
         s_hold[chan] = hold;
     }
 }

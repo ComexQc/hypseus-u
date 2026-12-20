@@ -972,8 +972,8 @@ void SDL_check_input()
 
 #ifdef WIIU
     // Wii Remote pointer -> mouse (light gun games)
-    if (g_game->get_mouse_enabled() && video::g_window)
-        wiiu_wiimote_poll(video::g_window);
+    if (video::g_window)
+        wiiu_wiimote_poll(video::g_window, g_game->get_mouse_enabled());
 #endif
 
     while ((SDL_PollEvent(&event)) && (!get_quitflag())) {
