@@ -32,3 +32,13 @@ builds it on GitHub Actions (download it from the run's artifacts).
 - [x] Compiles to a `.wuhb`
 - [ ] Launch a Singe game from the SD card (arguments, paths, launcher)
 - [ ] GamePad / Wiimote controls, gun games
+
+## Covers and bezels
+
+- Covers: put `SD:/hypseus/covers/<name>.png` (or `.jpg`). `<name>` is the
+  .bat name, the name shown in the list, or the game folder (e.g. `maddog`).
+  Without a cover the launcher shows the game's bezel.
+- Bezels: a 4:3 game whose .bat has no `-bezel` uses
+  `SD:/hypseus/bezels/wiiu_<game folder>.png` when it exists.
+- Gun games with `-manymouse`: each Wii Remote is its own gun (remote 2 =
+  player 2, its + / - are Start 2 / Coin 2).

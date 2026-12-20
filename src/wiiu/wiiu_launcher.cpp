@@ -21,6 +21,7 @@
 #include "wiiu_launcher.h"
 
 #include <SDL.h>
+#include <SDL_image.h>
 #include <SDL_ttf.h>
 
 #include <algorithm>
@@ -46,6 +47,8 @@ const int SCREEN_H = 720;
 const int LINE_H = 40;
 const int LIST_TOP = 110;
 const int VISIBLE_LINES = 13;
+const int LIST_W = 740;                       // game list on the left
+const SDL_Rect COVER_BOX = { 800, 110, 440, 520 }; // cover on the right
 
 struct Game {
     std::string title;
@@ -183,6 +186,87 @@ std::vector<Game> scan_games(int &hidden)
     return games;
 }
 
+// Name shown in the list: the .bat name without the "[4x3][...]" tags
+std::string display_title(const std::string &title)
+{
+    std::string out;
+    int depth = 0;
+    for (char c : title) {
+        if (c == '[') depth++;
+        else if (c == ']') { if (depth > 0) depth--; }
+        else if (depth == 0 && !(c == ' ' && (out.empty() || out.back() == ' ')))
+            out += c;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out.empty() ? title : out;
+}
+
+// Game folder, lower case: singe/maddog/maddog.txt -> "maddog"
+std::string game_key(const std::vector<std::string> &args)
+{
+    for (size_t i = 0; i + 1 < args.size(); i++) {
+        if (lower(args[i]) != "-framefile") continue;
+        const std::string &f = args[i + 1];
+        size_t slash = f.find_last_of('/');
+        if (slash == std::string::npos || slash == 0) return "";
+        std::string dir = f.substr(0, slash);
+        return lower(dir.substr(dir.find_last_of('/') + 1));
+    }
+    return "";
+}
+
+// Bezel of a game: the one in its .bat, else bezels/wiiu_<folder>.png
+std::string game_bezel(const std::vector<std::string> &args, bool *from_bat = NULL)
+{
+    if (from_bat) *from_bat = false;
+    for (size_t i = 0; i + 1 < args.size(); i++)
+        if (lower(args[i]) == "-bezel") {
+            if (from_bat) *from_bat = true;
+            return args[i + 1];
+        }
+    std::string key = game_key(args);
+    if (key.empty()) return "";
+    std::string bezel = "wiiu_" + key + ".png";
+    return file_exists("bezels/" + bezel) ? bezel : "";
+}
+
+// Cover image: SD:/hypseus/covers/<.bat name>, <name without tags> or
+// <game folder>, in .png or .jpg. Falls back to the game's bezel.
+SDL_Texture *load_cover(SDL_Renderer *ren, const Game &g)
+{
+    std::vector<std::string> names = { g.title, display_title(g.title), game_key(g.args) };
+    for (const std::string &n : names) {
+        if (n.empty()) continue;
+        for (const char *ext : { ".png", ".jpg", ".jpeg" }) {
+            std::string path = "covers/" + n + ext;
+            if (!file_exists(path)) continue;
+            SDL_Texture *t = IMG_LoadTexture(ren, path.c_str());
+            if (t) return t;
+        }
+    }
+    std::string bezel = game_bezel(g.args);
+    if (!bezel.empty()) return IMG_LoadTexture(ren, ("bezels/" + bezel).c_str());
+    return NULL;
+}
+
+void draw_cover(SDL_Renderer *ren, SDL_Texture *tex)
+{
+    SDL_SetRenderDrawColor(ren, 24, 28, 54, 255);
+    SDL_RenderFillRect(ren, &COVER_BOX);
+    if (!tex) return;
+    int w = 0, h = 0;
+    SDL_QueryTexture(tex, NULL, NULL, &w, &h);
+    if (w <= 0 || h <= 0) return;
+    // fit inside the box, keep the shape of the picture
+    double scale = std::min((double)COVER_BOX.w / w, (double)COVER_BOX.h / h);
+    SDL_Rect dst;
+    dst.w = (int)(w * scale);
+    dst.h = (int)(h * scale);
+    dst.x = COVER_BOX.x + (COVER_BOX.w - dst.w) / 2;
+    dst.y = COVER_BOX.y + (COVER_BOX.h - dst.h) / 2;
+    SDL_RenderCopy(ren, tex, NULL, &dst);
+}
+
 void draw_text(SDL_Renderer *ren, TTF_Font *font, const std::string &text,
                int x, int y, SDL_Color color, int max_w = SCREEN_W - 80)
 {
@@ -240,6 +324,8 @@ bool wiiu_launcher(std::vector<std::string> &args)
     }
     bool done = false, launch = false;
     Uint32 last_axis_move = 0;
+    SDL_Texture *cover = NULL;
+    int cover_for = -1;
 
     while (!done) {
         SDL_Event e;
@@ -280,9 +366,10 @@ bool wiiu_launcher(std::vector<std::string> &args)
                 if (e.jhat.value & SDL_HAT_DOWN) move = 1;
                 break;
             case SDL_FINGERDOWN: {
+                int x = (int)(e.tfinger.x * SCREEN_W);
                 int y = (int)(e.tfinger.y * SCREEN_H);
                 int line = (y - LIST_TOP) / LINE_H;
-                if (y >= LIST_TOP && line < VISIBLE_LINES &&
+                if (x < LIST_W + 30 && y >= LIST_TOP && line < VISIBLE_LINES &&
                     top + line < (int)games.size()) {
                     sel = top + line;
                     launch = true;
@@ -324,13 +411,19 @@ bool wiiu_launcher(std::vector<std::string> &args)
                 for (int i = 0; i < VISIBLE_LINES && top + i < (int)games.size(); i++) {
                     int y = LIST_TOP + i * LINE_H;
                     if (top + i == sel) {
-                        SDL_Rect r = { 30, y - 4, SCREEN_W - 60, LINE_H };
+                        SDL_Rect r = { 30, y - 4, LIST_W, LINE_H };
                         SDL_SetRenderDrawColor(ren, 50, 60, 120, 255);
                         SDL_RenderFillRect(ren, &r);
                     }
-                    draw_text(ren, font, games[top + i].title, 44, y,
-                              top + i == sel ? gold : white);
+                    draw_text(ren, font, display_title(games[top + i].title), 44, y,
+                              top + i == sel ? gold : white, LIST_W - 28);
                 }
+                if (cover_for != sel) { // load the cover when the selection changes
+                    if (cover) SDL_DestroyTexture(cover);
+                    cover = load_cover(ren, games[sel]);
+                    cover_for = sel;
+                }
+                draw_cover(ren, cover);
             }
             draw_text(ren, font, "A : jouer    B : quitter    ou touche un jeu sur le GamePad",
                       40, SCREEN_H - 50, grey);
@@ -365,25 +458,15 @@ bool wiiu_launcher(std::vector<std::string> &args)
 
         // 4:3 games without a bezel: use bezels/wiiu_<folder>.png when it is
         // on the SD card (<folder> = folder of the framefile, lower case)
-        bool has_bezel = false;
-        std::string framefile;
-        for (size_t i = 0; i < args.size(); i++) {
-            std::string la = lower(args[i]);
-            if (la == "-bezel") has_bezel = true;
-            if (la == "-framefile" && i + 1 < args.size()) framefile = args[i + 1];
-        }
-        size_t slash = framefile.find_last_of('/');
-        if (!has_bezel && slash != std::string::npos && slash > 0) {
-            std::string dir = framefile.substr(0, slash);
-            std::string key = lower(dir.substr(dir.find_last_of('/') + 1));
-            std::string bezel = "wiiu_" + key + ".png";
-            if (file_exists("bezels/" + bezel)) {
-                args.push_back("-bezel");
-                args.push_back(bezel);
-            }
+        bool from_bat = false;
+        std::string bezel = game_bezel(args, &from_bat);
+        if (!from_bat && !bezel.empty()) {
+            args.push_back("-bezel");
+            args.push_back(bezel);
         }
     }
 
+    if (cover) SDL_DestroyTexture(cover);
     if (font) TTF_CloseFont(font);
     if (big) TTF_CloseFont(big);
     SDL_DestroyRenderer(ren);
