@@ -11,12 +11,15 @@
   Output: .\wiiu_sd\hypseus\  (copy its content to SD:/hypseus)
   Needs ffmpeg in the PATH:  winget install Gyan.FFmpeg
 #>
-param(
-    [Parameter(Mandatory = $true, ValueFromRemainingArguments = $true)]
-    [string[]]$Games,
-    [int]$Height = 480,
-    [int]$Quality = 4   # mpeg2 qscale: 2 = best/biggest, 6 = smaller
-)
+# every argument is a game folder name (no named parameters, so a .bat
+# wrapper can pass them through as-is)
+$Games   = @($args)
+$Height  = 480
+$Quality = 4   # mpeg2 qscale: 2 = best/biggest, 6 = smaller
+if ($Games.Count -eq 0) {
+    Write-Host "Usage : convertir-wiiu.bat NomDuJeu [AutreJeu ...]" -ForegroundColor Yellow
+    exit 1
+}
 
 $ErrorActionPreference = 'Stop'
 $root = Get-Location
