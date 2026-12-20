@@ -76,6 +76,12 @@ SDL_Renderer *g_renderer            = NULL;
 SDL_Renderer *g_scoreboard_renderer = NULL;
 SDL_Texture *g_overlay_texture      = NULL;
 SDL_Texture *g_yuv_texture          = NULL;
+#ifdef WIIU
+// Wii U: no YUV textures, frames are converted to RGBA in the VLDP thread
+#include "../wiiu/wiiu_yuv.h"
+static uint32_t *g_rgb_frame = NULL;
+static int g_rgb_w = 0, g_rgb_h = 0;
+#endif
 SDL_Surface *g_overlay_surface      = NULL;
 SDL_Surface *g_scoreboard_surface   = NULL;
 SDL_Texture *g_scoreboard_texture   = NULL;
@@ -776,6 +782,12 @@ void vid_free_yuv_overlay()
 
     if (g_yuv_texture)
         SDL_DestroyTexture(g_yuv_texture);
+
+#ifdef WIIU
+    free(g_rgb_frame);
+    g_rgb_frame = NULL;
+    g_rgb_w = g_rgb_h = 0;
+#endif
 
     g_yuv_surface = NULL;
     g_yuv_texture = NULL;
@@ -1967,8 +1979,18 @@ static void vid_blank_yuv_texture()
     memset(u_plane, U_value, w * h / 4);
     memset(v_plane, V_value, w * h / 4);
 
+#ifdef WIIU
+    {
+        uint32_t *rgb = (uint32_t *)malloc(w * h * 4);
+        wiiu_yuv420_to_rgba(y_plane, u_plane, v_plane, w, w / 2, w / 2,
+                            rgb, w, w, h);
+        SDL_UpdateTexture(g_yuv_texture, NULL, rgb, w * 4);
+        free(rgb);
+    }
+#else
     SDL_UpdateYUVTexture(g_yuv_texture, NULL, y_plane, w,
                              u_plane, w / 2, v_plane, w / 2);
+#endif
     free(y_plane);
     free(u_plane);
     free(v_plane);
@@ -2010,8 +2032,13 @@ static inline void lumaControl(const uint8_t *src, uint8_t *dst, int width, int 
 
 static SDL_Texture *vid_create_yuv_texture(int width, int height)
 {
+#ifdef WIIU
+    g_yuv_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_RGBA8888,
+        SDL_TEXTUREACCESS_STREAMING, width, height);
+#else
     g_yuv_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_YV12,
         g_texture_access, width, height);
+#endif
 
     g_yuv_skip = true;
 
@@ -2087,6 +2114,20 @@ int vid_update_yuv_overlay(uint8_t *Yplane, uint8_t *Uplane, uint8_t *Vplane,
     g_yuv_surface->Ypitch = Ypitch;
     g_yuv_surface->Upitch = Upitch;
     g_yuv_surface->Vpitch = Vpitch;
+
+#ifdef WIIU
+    if (!g_rgb_frame || g_rgb_w != g_yuv_surface->width ||
+        g_rgb_h != g_yuv_surface->height) {
+        free(g_rgb_frame);
+        g_rgb_w = g_yuv_surface->width;
+        g_rgb_h = g_yuv_surface->height;
+        g_rgb_frame = (uint32_t *)malloc(g_rgb_w * g_rgb_h * 4);
+    }
+    if (g_rgb_frame)
+        wiiu_yuv420_to_rgba(g_yuv_surface->Yplane, g_yuv_surface->Uplane,
+            g_yuv_surface->Vplane, g_yuv_surface->Ypitch, g_yuv_surface->Upitch,
+            g_yuv_surface->Vpitch, g_rgb_frame, g_rgb_w, g_rgb_w, g_rgb_h);
+#endif
 
     g_yuv_video_needs_update = true;
 
@@ -2389,10 +2430,15 @@ void vid_blit()
 
 		vid_blank_yuv_texture();
 	    }
+#ifdef WIIU
+	    else if (g_rgb_frame) SDL_UpdateTexture(g_yuv_texture, NULL,
+		g_rgb_frame, g_rgb_w * 4);
+#else
 	    else SDL_UpdateYUVTexture(g_yuv_texture, NULL,
 		g_yuv_surface->Yplane, g_yuv_surface->Ypitch,
 		g_yuv_surface->Uplane, g_yuv_surface->Upitch,
 		g_yuv_surface->Vplane, g_yuv_surface->Vpitch);
+#endif
 	}
 	SDL_UnlockMutex(g_yuv_surface->mutex);
     }

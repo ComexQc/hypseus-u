@@ -30,6 +30,9 @@
 //#include <unistd.h>
 //#include "inttypesreplace.h"
 #include <SDL.h>
+#ifdef __WIIU__
+#include "../wiiu/wiiu_yuv.h"
+#endif
 
 #include "vldp_internal.h"
 #include "vldp_common.h"
@@ -130,6 +133,10 @@ int idle_handler(void *surface)
 {
     int done = 0;
 
+#ifdef __WIIU__
+    // Decode video on its own core (core 1 runs the game / Singe script)
+    wiiu_pin_current_thread(2);
+#endif
     g_mpeg_data = mpeg2_init();
 
     // unless we are drawing video to the screen, we just sit here
@@ -1099,7 +1106,7 @@ VLDP_BOOL ivldp_get_mpeg_frame_offsets(char *mpeg_name)
 
             // if version, file size, or finished are wrong, the dat file is no
             // good and has to be regenerated
-            if ((sizeRead != 1) || (header.length != mpeg_size) ||
+            if ((sizeRead != 1) || (SDL_SwapLE64(header.length) != mpeg_size) ||
                 (header.version != DAT_VERSION) || (header.finished != 1)) {
 #ifdef VLDP_DEBUG
                 LOGI << fmt("DAT version is %d", header.version);
@@ -1134,6 +1141,8 @@ VLDP_BOOL ivldp_get_mpeg_frame_offsets(char *mpeg_name)
         // read all the frame positions
         // if we don't read 8 bytes, it means we've hit the EOF and we're done
         while (fread(&g_frame_position[g_totalframes], 8, 1, data_file) == 1) {
+            // stored little-endian (see mpegscan.cpp)
+            g_frame_position[g_totalframes] = SDL_SwapLE64(g_frame_position[g_totalframes]);
 #ifdef VLDP_DEBUG
             FILE *tmp_F = fopen(FRAMELOG, "ab");
             fprintf(tmp_F, "Frame %d has offset of %ld\n", g_totalframes,
@@ -1182,7 +1191,7 @@ VLDP_BOOL ivldp_parse_mpeg_frame_offsets(char *datafilename, uint64_t mpeg_size)
         header.version     = DAT_VERSION;
         header.finished    = 0;
         header.uses_fields = 0;
-        header.length = mpeg_size;
+        header.length = SDL_SwapLE64(mpeg_size); // little-endian on disk
         fwrite(&header, sizeof(header), 1, data_file);
         // first thing that goes in the file is the .DAT header
         // That way we can re-use the file another time with confidence that

@@ -58,6 +58,7 @@ Sample mpeg2 byte sequence: 00 00 01 B5 25 06 06 06 0B 42 0F 00
 
 */
 
+#include <SDL_endian.h>
 #include <stdio.h>
 #include <stdlib.h> // for malloc
 #include "mpegscan.h"
@@ -251,7 +252,12 @@ int parse(FILE *datafile, unsigned int length)
                 switch (g_frame_type) {
                 case 1: // I frame
                     g_iframe_count++;
-                    fwrite(&g_last_header_pos, sizeof(g_last_header_pos), 1, datafile); // actual beginning of I frame
+                {
+                    // .DAT files are little-endian on every platform
+                    // (so files made on a PC also work on big-endian Wii U)
+                    uint64_t le_pos = SDL_SwapLE64((uint64_t)g_last_header_pos);
+                    fwrite(&le_pos, sizeof(le_pos), 1, datafile); // actual beginning of I frame
+                }
 #ifdef VLDP_DEBUG
                     LOGI << fmt("Found an I frame at %ld",
                              g_last_header_pos);
