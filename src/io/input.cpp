@@ -41,6 +41,11 @@
 #include "fileparse.h"
 #include "../manymouse/manymouse.h"
 
+#ifdef WIIU
+#include "../wiiu/wiiu_wiimote.h"
+namespace video { extern SDL_Window *g_window; }
+#endif
+
 #ifdef UNIX
 #include <fcntl.h> // for non-blocking i/o
 #endif
@@ -964,6 +969,12 @@ void SDL_input_shutdown(void)
 void SDL_check_input()
 {
     SDL_Event event{};
+
+#ifdef WIIU
+    // Wii Remote pointer -> mouse (light gun games)
+    if (g_game->get_mouse_enabled() && video::g_window)
+        wiiu_wiimote_poll(video::g_window);
+#endif
 
     while ((SDL_PollEvent(&event)) && (!get_quitflag())) {
         process_event(&event);
