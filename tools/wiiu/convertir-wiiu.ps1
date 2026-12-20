@@ -61,9 +61,13 @@ foreach ($g in $Games) {
     }
 
     # the .bat files that launch this game
-    Get-ChildItem 'batch' -Filter *.bat | Where-Object {
-        (Get-Content $_.FullName -Raw) -match [regex]::Escape("singe\$g\")
-    } | Copy-Item -Destination (Join-Path $out 'batch') -Force
+    $needle = "singe\$g\"
+    foreach ($bat in Get-ChildItem 'batch' -Filter *.bat) {
+        $text = [System.IO.File]::ReadAllText($bat.FullName)
+        if ($text.IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            Copy-Item -LiteralPath $bat.FullName -Destination (Join-Path $out 'batch') -Force
+        }
+    }
 }
 
 Write-Host "Termine. Copie le contenu de $out dans SD:/hypseus" -ForegroundColor Green
