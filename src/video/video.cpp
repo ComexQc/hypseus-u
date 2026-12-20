@@ -1259,6 +1259,8 @@ SDL_Texture *get_overlay_texture() { return g_overlay_texture; }
 SDL_Surface *get_screen_leds() { return g_overlay_surface; }
 SDL_Rect get_scoreboard_rect() { return g_scoreboard_bezel_rect; }
 SDL_Rect get_aux_rect() { return g_aux_rect; }
+SDL_Rect get_scaling_rect() { return g_scaling_rect; }
+SDL_Rect get_logical_rect() { return g_logical_rect; }
 
 FC_Font *get_font() { return g_font; }
 

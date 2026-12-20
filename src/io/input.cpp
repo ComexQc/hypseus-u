@@ -974,6 +974,9 @@ void SDL_check_input()
     // Wii Remote pointer -> mouse (light gun games)
     if (video::g_window)
         wiiu_wiimote_poll(video::g_window, g_game->get_mouse_enabled());
+    // ManyMouse (one gun per Wii Remote) is read here, not only on SDL events
+    if (g_game->get_mouse_enabled() && g_mouse_mode == MANY_MOUSE)
+        manymouse_update_mice();
 #endif
 
     while ((SDL_PollEvent(&event)) && (!get_quitflag())) {

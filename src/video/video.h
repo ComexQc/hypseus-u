@@ -171,6 +171,8 @@ void set_window_title(char* value);
 void set_overlay_alpha(uint8_t value);
 void set_game_window(const char* value);
 Uint16 get_video_width();
+SDL_Rect get_scaling_rect();
+SDL_Rect get_logical_rect();
 Uint16 get_viewport_width();
 Uint16 get_viewport_height();
 Uint16 get_video_height();

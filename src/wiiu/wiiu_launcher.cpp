@@ -106,9 +106,7 @@ bool parse_bat(const std::string &path, Game &game)
         for (size_t i = start; i < tok.size(); i++) {
             std::string a = tok[i];
             std::replace(a.begin(), a.end(), '\\', '/');
-            std::string la = lower(a);
-            // Windows / desktop only options
-            if (la == "-manymouse") continue;
+            // -manymouse is kept: each Wii Remote is then its own gun
             game.args.push_back(a);
         }
         return !game.args.empty();

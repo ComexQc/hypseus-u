@@ -6,6 +6,10 @@
  *   point = aim, B (trigger) = left click / shoot, A = right click,
  *   + = Start, - = Coin.
  * The GamePad touch screen keeps working as well.
+ *
+ * With -manymouse (2 player gun games) every Wii Remote is its own mouse
+ * (ManyMouse driver "Wii U Remotes"): remote 1 = player 1, remote 2 =
+ * player 2, and remote 2's + / - are Start 2 / Coin 2.
  */
 #ifndef WIIU_WIIMOTE_H
 #define WIIU_WIIMOTE_H

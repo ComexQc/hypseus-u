@@ -18,6 +18,9 @@ extern const ManyMouseDriver *ManyMouseDriver_evdev;
 extern const ManyMouseDriver *ManyMouseDriver_xinput2;
 extern const ManyMouseDriver *ManyMouseDriver_hidmanager;
 extern const ManyMouseDriver *ManyMouseDriver_hidutilities;
+#ifdef __WIIU__
+extern const ManyMouseDriver *ManyMouseDriver_wiiu;
+#endif
 
 /*
  * These have to be in the favored order...obviously it doesn't matter if the
@@ -32,6 +35,9 @@ extern const ManyMouseDriver *ManyMouseDriver_hidutilities;
 
 static const ManyMouseDriver **mice_drivers[] =
 {
+#ifdef __WIIU__
+    &ManyMouseDriver_wiiu,
+#endif
     &ManyMouseDriver_evdev,
     &ManyMouseDriver_xinput2,
     &ManyMouseDriver_windows,
