@@ -1,0 +1,27 @@
+name: Wii U build
+
+on:
+  push:
+    branches: [ wiiu ]
+  pull_request:
+    branches: [ wiiu ]
+  workflow_dispatch:
+
+jobs:
+  wiiu:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitppc:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S src -B build-wiiu
+
+      - name: Build
+        run: cmake --build build-wiiu -j $(nproc)
+
+      - name: Upload hypseus.wuhb
+        uses: actions/upload-artifact@v4
+        with:
+          name: hypseus-u-wuhb
+          path: build-wiiu/hypseus.wuhb

@@ -27,6 +27,8 @@
 
 #ifdef WIN32
 #include <windows.h> // for DLL loading
+#elif defined(__WIIU__)
+// Wii U: no dynamic library loading, only DLL_INSTANCE is needed
 #else
 #include <dlfcn.h> // for .so loading
 // Mac OSX can get this from http://www.opendarwin.org/projects/dlcompat/

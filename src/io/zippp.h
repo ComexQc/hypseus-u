@@ -37,6 +37,7 @@
 */
 
 #include <cstdio>
+#include <ctime>
 #include <string>
 #include <vector>
 #include <functional>

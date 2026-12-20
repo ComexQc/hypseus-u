@@ -51,10 +51,6 @@
 #include "nes6502.h"
 //#include "dis6502.h" //DCR
 
-#ifdef TARGET_CPU_PPC
-// for the __lhbrx instruction
-#include "ppc_intrinsics.h"
-#endif
 
 #include "cpu-debug.h"	// MPO
 
@@ -1205,12 +1201,8 @@ INLINE uint32_t zp_readword(uint8_t address)
    /* TODO: this fails if host architecture doesn't support byte alignment */
    return (uint32_t) (*(uint16_t *)(ram + address));
 #else
-#ifdef TARGET_CPU_PPC
-   return __lhbrx(ram, address);
-#else
-   uint32_t x = (uint32_t) *(uint16_t *)(ram + address);
-   return (x << 8) | (x >> 8);
-#endif /* TARGET_CPU_PPC */
+   /* big-endian host: 6502 words are little-endian, zero page wraps */
+   return (uint32_t) ram[address] | ((uint32_t) ram[(uint8_t) (address + 1)] << 8);
 #endif /* HOST_LITTLE_ENDIAN */
 }
 
@@ -1226,12 +1218,8 @@ INLINE uint32_t bank_readword(uint32_t address)
    /* TODO: this fails if host architecture doesn't support byte alignment */
    return (uint32_t) (*(uint16_t *)(cpu.mem_page[address >> NES6502_BANKSHIFT] + (address & NES6502_BANKMASK)));
 #else
-#ifdef TARGET_CPU_PPC
-   return __lhbrx(cpu.mem_page[address >> NES6502_BANKSHIFT], address & NES6502_BANKMASK);
-#else
-   uint32_t x = (uint32_t) *(uint16_t *)(cpu.mem_page[address >> NES6502_BANKSHIFT] + (address & NES6502_BANKMASK));
-   return (x << 8) | (x >> 8);
-#endif /* TARGET_CPU_PPC */
+   /* big-endian host: 6502 words are little-endian */
+   return (uint32_t) bank_readbyte(address) | ((uint32_t) bank_readbyte((address + 1) & 0xFFFF) << 8);
 #endif /* HOST_LITTLE_ENDIAN */
 }
 

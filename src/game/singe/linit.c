@@ -27,9 +27,13 @@ static const luaL_Reg lualibs[] = {
   {LUA_LOADBITNAME, luaopen_bit},
   {LUA_LOADCJSONNAME, luaopen_cjson},
   {LUA_LOADMD5NAME, luaopen_md5_core},
+#ifndef __WIIU__ /* no luasocket / serial port on Wii U */
   {LUA_LOADSOCKETNAME, luaopen_socket_core},
+#endif
   {LUA_LOADLPEGNAME, luaopen_lpeg},
+#ifndef __WIIU__
   {LUA_LOAD232NAME, luaopen_luars232},
+#endif
   {LUA_RNDLIBNAME, luaopen_random},  // by RDG2010
   {NULL, NULL}
 };

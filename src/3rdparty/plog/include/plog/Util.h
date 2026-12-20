@@ -29,7 +29,9 @@
 #   endif
 #else
 #   include <unistd.h>
-#   include <sys/syscall.h>
+#   ifndef __WIIU__
+#       include <sys/syscall.h>
+#   endif
 #   include <sys/time.h>
 #   include <pthread.h>
 #   if PLOG_ENABLE_WCHAR_INPUT
@@ -126,6 +128,8 @@ namespace plog
             uint64_t tid64;
             pthread_threadid_np(NULL, &tid64);
             return static_cast<unsigned int>(tid64);
+#elif defined(__WIIU__)
+            return static_cast<unsigned int>(reinterpret_cast<uintptr_t>(::pthread_self()));
 #endif
         }
 

@@ -53,7 +53,7 @@
 #define MPO_FTELL ftello64
 #endif
 
-#ifdef MAC_OSX
+#if defined(MAC_OSX) || defined(WIIU)
 #define MPO_FOPEN fopen
 #define MPO_FSEEK fseeko
 #define MPO_FTELL ftello

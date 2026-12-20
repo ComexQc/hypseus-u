@@ -9,5 +9,7 @@ set( LIB_HEADERS
 )
 
 add_library( manymouse ${LIB_SOURCES} ${LIB_HEADERS} )
-target_link_libraries( manymouse ${CMAKE_DL_LIBS} )
+if( NOT HYPSEUS_WIIU )
+    target_link_libraries( manymouse ${CMAKE_DL_LIBS} )
+endif()
 

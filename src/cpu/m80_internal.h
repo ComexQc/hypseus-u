@@ -165,6 +165,9 @@ struct m80_context
 // peek a word but don't advance PC
 #if (SDL_BYTEORDER == SDL_LIL_ENDIAN)
 #define M80_PEEK_WORD	*( (Uint16 *) ( (Uint8 *) (opcode_base + PC)))
+#else
+// big-endian hosts (Wii U): Z80 words are little-endian, read byte by byte
+#define M80_PEEK_WORD	((Uint16) (opcode_base[PC] | (opcode_base[(Uint16)(PC + 1)] << 8)))
 #endif
 
 // Interrupt check macro

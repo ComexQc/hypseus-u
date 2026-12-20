@@ -42,8 +42,18 @@ endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake/modules")
 
-include(TargetArch)
-target_architecture(CMAKE_TARGET_ARCHITECTURES)
+if( CMAKE_SYSTEM_NAME STREQUAL "CafeOS" )
+    # Wii U homebrew build (devkitPro + wut)
+    set( HYPSEUS_WIIU ON )
+    set( CMAKE_TARGET_ARCHITECTURES "ppc" )
+    include_directories(
+        ${DEVKITPRO}/portlibs/wiiu/include
+        ${DEVKITPRO}/portlibs/ppc/include
+    )
+else()
+    include(TargetArch)
+    target_architecture(CMAKE_TARGET_ARCHITECTURES)
+endif()
 
 # Config.h defines
 string(TOUPPER ${CMAKE_SYSTEM_NAME} TARGET_SYSTEM)
@@ -134,6 +144,20 @@ endif(APPLE)
 
 add_executable( hypseus hypseus.cpp globals.h )
 target_link_libraries( hypseus plog io timer sound video cpu game ${Vorbis_Enc_LIBRARY} Vorbis::vorbis ${OGG_LIBRARIES} ${VORBISFILE_LIBRARIES} ${Vorbis_File_LIBRARY} ${SDL2_LIBRARIES} ${SDL2_TTF_LIBRARY} ${SDL2_MIXER_LIBRARY} ${SDL2_IMAGE_LIBRARY} ${LIBZIP_LIBRARY} )
+
+if( HYPSEUS_WIIU )
+    # Static SDL2 ports need their full dependency chain (freetype, harfbuzz,
+    # mpg123, webp...), which only pkg-config --static knows about.
+    pkg_check_modules( WIIU_SDL REQUIRED sdl2 SDL2_ttf SDL2_mixer SDL2_image )
+    target_sources( hypseus PRIVATE wiiu/wiiu_compat.c )
+    target_link_libraries( hypseus ${WIIU_SDL_STATIC_LDFLAGS} )
+    wut_create_rpx( hypseus )
+    wut_create_wuhb( hypseus
+        NAME "Hypseus U"
+        SHORTNAME "Hypseus U"
+        AUTHOR "Comex (port of Hypseus Singe by DirtBagXon)"
+    )
+endif()
 
 if(ASAN)
     target_link_options(hypseus PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)

@@ -28,7 +28,12 @@ set( LIB_HEADERS
     lpeg/lpvm.h
 )
 
-if( WIN32 )
+if( HYPSEUS_WIIU )
+    # Wii U: drop luasocket and the RS232 serial module (no serial port,
+    # no Unix sockets in wut).
+    list( FILTER LIB_SOURCES EXCLUDE REGEX "^(socket/|luars232\\.c|rs232\\.c)" )
+    list( FILTER LIB_HEADERS EXCLUDE REGEX "^(socket/|rs232\\.h)" )
+elseif( WIN32 )
     list( APPEND LIB_SOURCES rs232_windows.c socket/wsocket.c )
     list( APPEND LIB_HEADERS rs232_windows.h socket/wsocket.h )
     add_definitions( -DRS232_EXPORT )
