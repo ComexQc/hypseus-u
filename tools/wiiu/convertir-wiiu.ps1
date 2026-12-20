@@ -31,7 +31,7 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
 }
 
 # shared folders and the .bat files that point at the chosen games
-foreach ($d in 'fonts', 'sound', 'pics') {
+foreach ($d in 'fonts', 'sound', 'pics', 'bezels') {
     if (Test-Path $d) { robocopy $d (Join-Path $out $d) /E /NFL /NDL /NJH /NJS | Out-Null }
 }
 New-Item -ItemType Directory -Force (Join-Path $out 'batch') | Out-Null

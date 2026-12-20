@@ -364,6 +364,26 @@ bool wiiu_launcher(std::vector<std::string> &args)
             args.push_back("-keymapfile");
             args.push_back("hypinput-wiiu.ini");
         }
+
+        // 4:3 games without a bezel: use bezels/wiiu_<folder>.png when it is
+        // on the SD card (<folder> = folder of the framefile, lower case)
+        bool has_bezel = false;
+        std::string framefile;
+        for (size_t i = 0; i < args.size(); i++) {
+            std::string la = lower(args[i]);
+            if (la == "-bezel") has_bezel = true;
+            if (la == "-framefile" && i + 1 < args.size()) framefile = args[i + 1];
+        }
+        size_t slash = framefile.find_last_of('/');
+        if (!has_bezel && slash != std::string::npos && slash > 0) {
+            std::string dir = framefile.substr(0, slash);
+            std::string key = lower(dir.substr(dir.find_last_of('/') + 1));
+            std::string bezel = "wiiu_" + key + ".png";
+            if (file_exists("bezels/" + bezel)) {
+                args.push_back("-bezel");
+                args.push_back(bezel);
+            }
+        }
     }
 
     if (font) TTF_CloseFont(font);
